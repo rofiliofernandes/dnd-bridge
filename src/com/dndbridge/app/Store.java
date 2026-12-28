@@ -17,6 +17,10 @@ final class Store {
     static Set<String> allowed(Context c) { return new HashSet<String>(p(c).getStringSet("allowed", new HashSet<String>())); }
     static Set<String> seen(Context c) { return new HashSet<String>(p(c).getStringSet("seen", new HashSet<String>())); }
 
+    /** True: use alarm volume. False (default): use notification volume, which Samsung's volume panel shows. */
+    static boolean useAlarm(Context c) { return p(c).getBoolean("alarm", false); }
+    static void setUseAlarm(Context c, boolean on) { p(c).edit().putBoolean("alarm", on).apply(); }
+
     static void setAllowed(Context c, String name, boolean on) {
         Set<String> s = allowed(c);
         String old = Rules.match(s, name);
