@@ -34,9 +34,10 @@ public class BridgeService extends NotificationListenerService {
         } catch (Exception ignored) { }
     }
 
-    @Override public void onNotificationPosted(StatusBarNotification s) {
+    @Override public void onNotificationPosted(StatusBarNotification s, RankingMap map) {
         try {
-            handle(s, true);
+            if (getPackageName().equals(s.getPackageName())) checkOwn(s, map);
+            else handle(s, true);
         } catch (Exception e) {
             Store.log(this, "Error: " + e);
         }
@@ -46,6 +47,15 @@ public class BridgeService extends NotificationListenerService {
         if (!isWhatsApp(s)) return;
         if (s.getKey().equals(ringingKey)) stopRinging();
         else Alerts.nm(this).cancel(s.getKey(), 1);
+    }
+
+    /** Android tells listeners whether DND held a notification back, so record it for our own alerts. */
+    private void checkOwn(StatusBarNotification s, RankingMap map) {
+        if (!dndOn()) return;
+        Ranking r = new Ranking();
+        if (map == null || !map.getRanking(s.getKey(), r)) return;
+        Store.log(this, r.matchesInterruptionFilter() ? "  DND let the alert through"
+                : "  DND BLOCKED the alert: add DND Bridge under DND > App notifications");
     }
 
     private static boolean isWhatsApp(StatusBarNotification s) {
@@ -90,7 +100,7 @@ public class BridgeService extends NotificationListenerService {
         if (!dndOn()) { Store.log(this, "Call, " + who + ": DND off, left to WhatsApp"); return; }
         ringingKey = s.getKey();
         if (Alerts.call(this, who, "Incoming WhatsApp call", n.contentIntent != null ? n.contentIntent : n.fullScreenIntent, n.actions))
-            Store.log(this, "Call, " + who + ": RANG");
+            Store.log(this, "Call, " + who + ": ALERT SENT, " + Alerts.soundState(this));
     }
 
     private void message(StatusBarNotification s, Notification n, Bundle x,
@@ -120,7 +130,7 @@ public class BridgeService extends NotificationListenerService {
         if (who == null) { Store.log(this, "Message, " + name + ": not on your list"); return; }
         if (!dndOn()) { Store.log(this, "Message, " + who + ": DND off, left to WhatsApp"); return; }
         if (Alerts.message(this, s.getKey(), who, text == null ? "New WhatsApp message" : text, n.contentIntent))
-            Store.log(this, "Message, " + who + ": SOUNDED");
+            Store.log(this, "Message, " + who + ": ALERT SENT, " + Alerts.soundState(this));
     }
 
     private static String personName(Bundle x) {
