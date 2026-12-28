@@ -108,7 +108,7 @@ final class Alerts {
             Notification.Builder b = builder(c, id(c, true)).setSmallIcon(R.drawable.ic_bell).setColor(0xFF1F8F63)
                     .setContentTitle(who).setContentText(text)
                     .setCategory(Notification.CATEGORY_CALL).setVisibility(Notification.VISIBILITY_PRIVATE)
-                    .setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(open(c, tap));
+                    .setAutoCancel(true).setContentIntent(open(c, tap));
             Notification.Builder.class.getMethod("setTimeoutAfter", long.class).invoke(b, 60000L);
             PendingIntent stop = PendingIntent.getBroadcast(c, 1, new Intent(c, StopReceiver.class),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
