@@ -7,28 +7,41 @@ import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.net.Uri;
 
 /** Posts this app's own alerts. Android 8+ calls use reflection because the build SDK is older. */
 final class Alerts {
-    static final String MSG = "messages_v1", CALL = "calls_v1";
-
     static NotificationManager nm(Context c) { return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); }
 
-    static void channels(Context c) {
-        channel(c, MSG, "WhatsApp messages from chosen people", RingtoneManager.TYPE_NOTIFICATION, new long[]{0, 250, 150, 250});
-        channel(c, CALL, "WhatsApp calls from chosen people", RingtoneManager.TYPE_RINGTONE, new long[]{0, 900, 700, 900, 700});
+    static int stream(Context c) { return Store.useAlarm(c) ? AudioManager.STREAM_ALARM : AudioManager.STREAM_NOTIFICATION; }
+
+    /** Android fixes a channel's sound once it exists, so each volume choice has its own pair of channels. */
+    private static String id(Context c, boolean call) {
+        return (call ? "calls_v2_" : "messages_v2_") + (Store.useAlarm(c) ? "alarm" : "notification");
     }
 
-    private static void channel(Context c, String id, String name, int tone, long[] vib) {
+    static void channels(Context c) {
+        boolean alarm = Store.useAlarm(c);
+        String other = alarm ? "notification" : "alarm";
+        for (String old : new String[]{"messages_v1", "calls_v1", "messages_v2_" + other, "calls_v2_" + other}) {
+            try {
+                NotificationManager.class.getMethod("deleteNotificationChannel", String.class).invoke(nm(c), old);
+            } catch (Exception ignored) { }
+        }
+        channel(c, id(c, false), "WhatsApp messages from chosen people", RingtoneManager.TYPE_NOTIFICATION, alarm, new long[]{0, 250, 150, 250});
+        channel(c, id(c, true), "WhatsApp calls from chosen people", RingtoneManager.TYPE_RINGTONE, alarm, new long[]{0, 900, 700, 900, 700});
+    }
+
+    private static void channel(Context c, String id, String name, int tone, boolean alarm, long[] vib) {
         try {
             Class<?> k = Class.forName("android.app.NotificationChannel");
             Object ch = k.getConstructor(String.class, CharSequence.class, int.class).newInstance(id, name, 4 /* HIGH */);
             Uri uri = RingtoneManager.getActualDefaultRingtoneUri(c, tone);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(tone);
-            // Alarm usage: DND's "Alarms" exception lets it be heard, at alarm volume.
-            AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+            if (uri == null) uri = RingtoneManager.getValidRingtoneUri(c); // the phone's own tone is set to Silent
+            AudioAttributes aa = new AudioAttributes.Builder()
+                    .setUsage(alarm ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
             k.getMethod("setSound", Uri.class, AudioAttributes.class).invoke(ch, uri, aa);
             k.getMethod("enableVibration", boolean.class).invoke(ch, true);
@@ -37,6 +50,14 @@ final class Alerts {
         } catch (Exception e) {
             Store.log(c, "Channel error: " + e);
         }
+    }
+
+    /** One line that explains why an alert could be silent. */
+    static String soundState(Context c) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        int st = stream(c), mode = am.getRingerMode();
+        return (Store.useAlarm(c) ? "alarm" : "notification") + " volume " + am.getStreamVolume(st) + "/" + am.getStreamMaxVolume(st)
+                + ", phone on " + (mode == AudioManager.RINGER_MODE_NORMAL ? "sound" : mode == AudioManager.RINGER_MODE_VIBRATE ? "VIBRATE" : "SILENT");
     }
 
     private static Notification.Builder builder(Context c, String channel) throws Exception {
@@ -52,7 +73,7 @@ final class Alerts {
     static boolean message(Context c, String tag, String who, CharSequence text, PendingIntent tap) {
         try {
             channels(c);
-            Notification n = builder(c, MSG).setSmallIcon(R.drawable.ic_bell).setColor(0xFF1F8F63)
+            Notification n = builder(c, id(c, false)).setSmallIcon(R.drawable.ic_bell).setColor(0xFF1F8F63)
                     .setContentTitle(who).setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setCategory(Notification.CATEGORY_MESSAGE).setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -68,7 +89,7 @@ final class Alerts {
     static boolean call(Context c, String who, CharSequence text, PendingIntent tap, Notification.Action[] actions) {
         try {
             channels(c);
-            Notification.Builder b = builder(c, CALL).setSmallIcon(R.drawable.ic_bell).setColor(0xFF1F8F63)
+            Notification.Builder b = builder(c, id(c, true)).setSmallIcon(R.drawable.ic_bell).setColor(0xFF1F8F63)
                     .setContentTitle(who).setContentText(text)
                     .setCategory(Notification.CATEGORY_CALL).setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(open(c, tap));
