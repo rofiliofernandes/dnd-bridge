@@ -1,0 +1,24 @@
+package com.dndbridge.app;
+import java.util.Arrays;
+import java.util.List;
+public class RulesTest {
+    static int n;
+    static void ok(boolean b, String m) { n++; if (!b) throw new AssertionError(m); }
+    public static void main(String[] a) {
+        List<String> al = Arrays.asList("Test Person", "+44 7000 000000");
+        ok("Test Person".equals(Rules.match(al, "\u200Etest  person (3 messages)")), "suffix/case");
+        ok(Rules.match(al, "Test") == null, "partial must not match");
+        ok(Rules.match(al, "Family: Test Person") == null, "group title must not match");
+        ok(Rules.match(al, "\u202A+44\u00A07000\u00A0000000\u202C") != null, "number");
+        ok(Rules.match(al, null, "", "Test Person") != null, "null safe");
+        ok(Rules.isIncomingCall("call", 1, false, 0), "incoming");
+        ok(!Rules.isIncomingCall("call", 2, true, 2), "ongoing");
+        ok(Rules.isIncomingCall("call", 0, true, 2), "old style incoming");
+        ok(!Rules.isIncomingCall("call", 0, false, 1), "outgoing");
+        ok(Rules.isGroup(false, "123@g.us") && !Rules.isGroup(false, "123@s.whatsapp.net"), "group id");
+        Rules.Seen s = new Rules.Seen();
+        ok(s.isNew("k", 10, "a"), "first"); ok(!s.isNew("k", 10, "a"), "repost");
+        ok(s.isNew("k", 10, "b"), "same second"); ok(!s.isNew("k", 9, "c"), "older"); ok(s.isNew("k", 11, "b"), "newer");
+        System.out.println(n + " checks passed");
+    }
+}
