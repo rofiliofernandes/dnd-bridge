@@ -114,7 +114,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     }
 
     private void refresh() {
-        boolean listener = listenerOn(), notify = notificationsOn();
+        Alerts.channels(this); // picks up the DND pass as soon as notification access is on
+        boolean listener = listenerOn(), notify = notificationsOn(), dnd = Alerts.allowedInDnd(this);
         setup.removeViews(1, setup.getChildCount() - 1);
         step(listener ? "\u2713  Can see WhatsApp notifications" : "Let it see WhatsApp notifications", listener,
                 "Turn on DND Bridge in the list that opens. It ignores every app except WhatsApp and has no internet access.",
@@ -125,7 +126,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { askNotifications(); }
                 });
-        step("Allow it in Do not disturb", false,
+        step(dnd ? "\u2713  Allowed in Do not disturb" : "Allow it in Do not disturb", dnd,
                 "App notifications: add DND Bridge, and remove WhatsApp.",
                 "Open Do not disturb", new View.OnClickListener() {
                     @Override public void onClick(View v) { open(new Intent("android.settings.ZEN_MODE_SETTINGS")); }
