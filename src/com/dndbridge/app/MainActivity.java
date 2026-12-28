@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,6 +19,7 @@ import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.List;
@@ -26,7 +28,7 @@ import java.util.Set;
 public class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final int GREEN = 0xFF5FD3A5, AMBER = 0xFFFFC46B, SOFT = 0xFFAEB8B5, CARD = 0xFF1C2122;
     private final Handler handler = new Handler();
-    private LinearLayout setup, people;
+    private LinearLayout setup, people, volume;
     private TextView status, log;
 
     @Override protected void onCreate(Bundle b) {
@@ -58,8 +60,10 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             }
         }));
 
-        LinearLayout test = card(root, "3. Test");
-        test.addView(text("Turn DND on, tap a button, then lock the phone. It sounds after 5 seconds, at your alarm volume.", 14, SOFT, false));
+        volume = card(root, "3. Volume");
+
+        LinearLayout test = card(root, "4. Test");
+        test.addView(text("Turn DND on, tap a button, then lock the phone. It sounds after 5 seconds.", 14, SOFT, false));
         test.addView(button("Test a message", new View.OnClickListener() {
             @Override public void onClick(View v) { test(false); }
         }));
@@ -102,6 +106,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         Toast.makeText(this, "Sounds in 5 seconds", Toast.LENGTH_SHORT).show();
         handler.postDelayed(new Runnable() {
             @Override public void run() {
+                Store.log(getApplicationContext(), (call ? "Test call" : "Test message") + ": " + Alerts.soundState(getApplicationContext()));
                 if (call) Alerts.call(getApplicationContext(), "Test call", "This is what a call sounds like", null, null);
                 else Alerts.message(getApplicationContext(), "test", "Test message", "This is what a message sounds like", null);
             }
@@ -121,7 +126,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                     @Override public void onClick(View v) { askNotifications(); }
                 });
         step("Allow it in Do not disturb", false,
-                "App notifications: add DND Bridge, and remove WhatsApp.\nAlarms and sounds: keep Alarms on.",
+                "App notifications: add DND Bridge, and remove WhatsApp.",
                 "Open Do not disturb", new View.OnClickListener() {
                     @Override public void onClick(View v) { open(new Intent("android.settings.ZEN_MODE_SETTINGS")); }
                 });
@@ -129,7 +134,49 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             @Override public void onClick(View v) { appInfo(); }
         });
         showPeople();
+        showVolume();
         showLog();
+    }
+
+    private void showVolume() {
+        volume.removeViews(1, volume.getChildCount() - 1);
+        final AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        final int stream = Alerts.stream(this);
+        final TextView level = text(Alerts.soundState(this), 14, SOFT, false);
+        volume.addView(level);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(am.getStreamMaxVolume(stream));
+        bar.setProgress(am.getStreamVolume(stream));
+        bar.setPadding(dp(16), dp(14), dp(16), dp(14));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                if (!user) return;
+                try {
+                    am.setStreamVolume(stream, v, 0);
+                } catch (SecurityException e) {
+                    Toast.makeText(MainActivity.this, "Turn DND off to change this", Toast.LENGTH_SHORT).show();
+                }
+                level.setText(Alerts.soundState(MainActivity.this));
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        volume.addView(bar);
+        CheckBox alarm = new CheckBox(this);
+        alarm.setText("Use alarm volume instead");
+        alarm.setTextSize(16);
+        alarm.setTextColor(Color.WHITE);
+        alarm.setMinHeight(dp(48));
+        alarm.setChecked(Store.useAlarm(this));
+        alarm.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton v, boolean on) {
+                Store.setUseAlarm(MainActivity.this, on);
+                Alerts.channels(MainActivity.this);
+                volume.post(new Runnable() { @Override public void run() { showVolume(); } });
+            }
+        });
+        volume.addView(alarm);
+        volume.addView(text("Alarm volume also works when the phone is on silent or vibrate. Keep Alarms on under DND > Alarms and sounds.", 14, SOFT, false));
     }
 
     private void showStatus() {
