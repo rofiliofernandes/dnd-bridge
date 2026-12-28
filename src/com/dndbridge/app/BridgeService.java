@@ -3,6 +3,7 @@ package com.dndbridge.app;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
@@ -12,8 +13,20 @@ import android.service.notification.StatusBarNotification;
 public class BridgeService extends NotificationListenerService {
     private final Rules.Seen seen = new Rules.Seen();
     private String ringingKey;
+    private long ringingSince;
+    static boolean connected;
+
+    /** Asks Android to reconnect the service, for example after an app update. */
+    static void reconnect(Context c) {
+        try {
+            NotificationListenerService.class.getMethod("requestRebind", ComponentName.class)
+                    .invoke(null, new ComponentName(c, BridgeService.class));
+        } catch (Exception ignored) { }
+    }
 
     @Override public void onListenerConnected() {
+        connected = true;
+        stopRinging(); // a call may have ended while disconnected
         Store.log(this, "Connected");
         Alerts.channels(this);
         try {
@@ -28,10 +41,8 @@ public class BridgeService extends NotificationListenerService {
 
     // Added in Android 7, so not in the older build SDK.
     public void onListenerDisconnected() {
-        try {
-            NotificationListenerService.class.getMethod("requestRebind", ComponentName.class)
-                    .invoke(null, new ComponentName(this, BridgeService.class));
-        } catch (Exception ignored) { }
+        connected = false;
+        reconnect(this);
     }
 
     @Override public void onNotificationPosted(StatusBarNotification s, RankingMap map) {
@@ -86,12 +97,13 @@ public class BridgeService extends NotificationListenerService {
 
     private void call(StatusBarNotification s, Notification n, Bundle x, int callType,
                       CharSequence title, CharSequence text, boolean mayAlert) {
-        int count = n.actions == null ? 0 : n.actions.length;
-        if (!Rules.isIncomingCall(n.category, callType, n.fullScreenIntent != null, count)) {
-            if (ringingKey != null) stopRinging(); // answered, or now an ongoing call
+        boolean sameCall = s.getKey().equals(ringingKey);
+        if (!Rules.isIncomingCall(n.category, callType, x.get("android.answerIntent") != null, n.fullScreenIntent != null, text)) {
+            if (sameCall || callType == 2) stopRinging(); // answered, or now an ongoing call
             return;
         }
-        if (s.getKey().equals(ringingKey)) return; // same call, already ringing
+        // An update to the call that is already ringing, not a new one.
+        if (sameCall && System.currentTimeMillis() - ringingSince < 90000) return;
         String person = personName(x);
         String who = Rules.match(Store.allowed(this), person, title, text);
         String shown = who != null ? who : Rules.display(person != null ? person : title);
@@ -99,6 +111,7 @@ public class BridgeService extends NotificationListenerService {
         if (who == null) { Store.log(this, "Call, " + shown + ": not on your list"); return; }
         if (!dndOn()) { Store.log(this, "Call, " + who + ": DND off, left to WhatsApp"); return; }
         ringingKey = s.getKey();
+        ringingSince = System.currentTimeMillis();
         if (Alerts.call(this, who, "Incoming WhatsApp call", n.contentIntent != null ? n.contentIntent : n.fullScreenIntent, n.actions))
             Store.log(this, "Call, " + who + ": ALERT SENT, " + Alerts.soundState(this));
     }
@@ -120,17 +133,29 @@ public class BridgeService extends NotificationListenerService {
             CharSequence t = last.getCharSequence("text");
             if (t != null) text = t;
             count = msgs.length;
+            if (ownReply(msgs)) return;
         }
         String name = Rules.display(title);
         Store.addSeen(this, name);
-        boolean fresh = seen.isNew(s.getKey(), time, count + "|" + (text == null ? 0 : text.toString().hashCode()));
+        boolean fresh = seen.isNew(s.getKey(), time, count, text == null ? "" : text.toString());
         if (!fresh || !mayAlert) return;
 
         String who = Rules.match(Store.allowed(this), name);
         if (who == null) { Store.log(this, "Message, " + name + ": not on your list"); return; }
         if (!dndOn()) { Store.log(this, "Message, " + who + ": DND off, left to WhatsApp"); return; }
-        if (Alerts.message(this, s.getKey(), who, text == null ? "New WhatsApp message" : text, n.contentIntent))
+        if (Alerts.message(this, s.getKey(), who, text == null ? "New WhatsApp message" : text.toString(), n.contentIntent))
             Store.log(this, "Message, " + who + ": ALERT SENT, " + Alerts.soundState(this));
+    }
+
+    /** Android leaves the sender out of your own replies, but only trust that if other messages have one. */
+    private static boolean ownReply(Parcelable[] msgs) {
+        if (hasSender(msgs[msgs.length - 1])) return false;
+        for (Parcelable m : msgs) if (hasSender(m)) return true;
+        return false;
+    }
+
+    private static boolean hasSender(Parcelable m) {
+        return m instanceof Bundle && (((Bundle) m).get("sender") != null || ((Bundle) m).get("sender_person") != null);
     }
 
     private static String personName(Bundle x) {
