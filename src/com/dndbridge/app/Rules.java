@@ -15,7 +15,7 @@ final class Rules {
         if (raw == null) return "";
         String s = raw.toString().replaceAll("[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]", "");
         s = s.replaceAll("[\\s\\u00A0]+", " ").trim();
-        return s.replaceAll("\\s*\\(\\d+[^)]*\\)$", "").trim();
+        return s.replaceAll("\\s*\\(\\d+ (new )?messages?\\)$", "").trim();
     }
 
     static String key(CharSequence raw) {
@@ -37,23 +37,26 @@ final class Rules {
     }
 
     /** callType is Android's CallStyle value: 1 incoming, 2 ongoing, 3 screening, 0 unknown. */
-    static boolean isIncomingCall(String category, int callType, boolean fullScreen, int actions) {
+    static boolean isIncomingCall(String category, int callType, boolean canAnswer, boolean fullScreen, CharSequence text) {
         if (callType != 0) return callType == CALL_INCOMING;
-        return "call".equals(category) && fullScreen && actions >= 2;
+        if (!"call".equals(category)) return false;
+        return canAnswer || fullScreen || (text != null && text.toString().toLowerCase(Locale.ROOT).contains("incoming"));
     }
 
     /** WhatsApp re-posts old chats whenever any chat changes, so only newer messages count. */
     static final class Seen {
-        private final Map<String, Long> time = new HashMap<String, Long>();
-        private final Map<String, String> sig = new HashMap<String, String>();
+        private static final class Last { long time; int count; String text; }
+        private final Map<String, Last> last = new HashMap<String, Last>();
 
-        boolean isNew(String key, long t, String signature) {
-            Long oldT = time.get(key);
-            String oldS = sig.get(key);
-            if (oldT != null && (t < oldT || (t == oldT && signature.equals(oldS)))) return false;
-            time.put(key, t);
-            sig.put(key, signature);
-            return true;
+        boolean isNew(String key, long time, int count, String text) {
+            Last o = last.get(key);
+            // Same time counts only if a message was added; an edited or deleted one is not new.
+            boolean fresh = o == null || time > o.time || (time == o.time && count > o.count && !text.equals(o.text));
+            if (o != null && time < o.time) return false;
+            Last n = new Last();
+            n.time = time; n.count = count; n.text = text;
+            last.put(key, n);
+            return fresh;
         }
     }
 }
