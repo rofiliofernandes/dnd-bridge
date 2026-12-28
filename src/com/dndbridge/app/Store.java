@@ -31,7 +31,7 @@ final class Store {
 
     static void addSeen(Context c, String name) {
         Set<String> s = seen(c);
-        if (name.isEmpty() || Rules.match(s, name) != null || s.size() >= 60) return;
+        if (name.isEmpty() || name.equals("WhatsApp") || name.equals("WhatsApp Business") || Rules.match(s, name) != null || s.size() >= 60) return;
         s.add(name);
         p(c).edit().putStringSet("seen", s).apply();
     }
