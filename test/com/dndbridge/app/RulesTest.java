@@ -11,14 +11,17 @@ public class RulesTest {
         ok(Rules.match(al, "Family: Test Person") == null, "group title must not match");
         ok(Rules.match(al, "\u202A+44\u00A07000\u00A0000000\u202C") != null, "number");
         ok(Rules.match(al, null, "", "Test Person") != null, "null safe");
-        ok(Rules.isIncomingCall("call", 1, false, 0), "incoming");
-        ok(!Rules.isIncomingCall("call", 2, true, 2), "ongoing");
-        ok(Rules.isIncomingCall("call", 0, true, 2), "old style incoming");
-        ok(!Rules.isIncomingCall("call", 0, false, 1), "outgoing");
+        ok(Rules.match(Arrays.asList("Mom"), "Mom (2nd number)") == null, "a different contact with brackets");
+        ok(Rules.isIncomingCall("call", 1, false, false, null), "incoming");
+        ok(!Rules.isIncomingCall("call", 2, true, true, null), "ongoing");
+        ok(Rules.isIncomingCall("call", 0, false, true, null), "old style incoming");
+        ok(Rules.isIncomingCall("call", 0, false, false, "Incoming voice call"), "incoming by text");
+        ok(!Rules.isIncomingCall("call", 0, false, false, "Calling"), "outgoing");
         ok(Rules.isGroup(false, "123@g.us") && !Rules.isGroup(false, "123@s.whatsapp.net"), "group id");
         Rules.Seen s = new Rules.Seen();
-        ok(s.isNew("k", 10, "a"), "first"); ok(!s.isNew("k", 10, "a"), "repost");
-        ok(s.isNew("k", 10, "b"), "same second"); ok(!s.isNew("k", 9, "c"), "older"); ok(s.isNew("k", 11, "b"), "newer");
+        ok(s.isNew("k", 10, 1, "a"), "first"); ok(!s.isNew("k", 10, 1, "a"), "repost");
+        ok(s.isNew("k", 10, 2, "b"), "same second"); ok(!s.isNew("k", 9, 1, "c"), "older");
+        ok(!s.isNew("k", 10, 2, "deleted"), "deleted text"); ok(s.isNew("k", 11, 3, "b"), "newer");
         System.out.println(n + " checks passed");
     }
 }
