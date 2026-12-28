@@ -8,7 +8,7 @@ Samsung's Do Not Disturb can allow a whole app, but not single WhatsApp chats. D
 
 1. Download `DND-Bridge.apk` from the Releases page and open it.
 2. Turn on notification access for DND Bridge. If Android says "Restricted setting", open App info, then the three-dot menu, then "Allow restricted settings".
-3. In Do not disturb, add DND Bridge under App notifications, remove WhatsApp, and keep Alarms on.
+3. In Do not disturb, add DND Bridge under App notifications, and remove WhatsApp.
 4. Set its battery use to Unrestricted.
 5. Tick the people who can get through.
 
@@ -17,7 +17,7 @@ Samsung's Do Not Disturb can allow a whole app, but not single WhatsApp chats. D
 - It has no internet permission. Message text is never saved.
 - Notification access covers all apps, but the code ignores everything except WhatsApp.
 - Group messages do not get through.
-- Alerts play at alarm volume.
+- Alerts play at notification volume. You can switch to alarm volume in the app.
 - Needs Android 8 or newer.
 
 ## Build
