@@ -35,6 +35,8 @@ final class Alerts {
     }
 
     private static void channel(Context c, String id, String name, int tone, boolean alarm, long[] vib) {
+        // Re-creating a channel without DND permission can wipe the permission, so leave a good one alone.
+        if (bypassesDnd(c, id)) return;
         try {
             Class<?> k = Class.forName("android.app.NotificationChannel");
             Object ch = k.getConstructor(String.class, CharSequence.class, int.class).newInstance(id, name, 4 /* HIGH */);
@@ -46,18 +48,32 @@ final class Alerts {
             k.getMethod("setSound", Uri.class, AudioAttributes.class).invoke(ch, uri, aa);
             k.getMethod("enableVibration", boolean.class).invoke(ch, true);
             k.getMethod("setVibrationPattern", long[].class).invoke(ch, (Object) vib);
+            // Android honours this once the app has notification access; before that it is ignored.
+            k.getMethod("setBypassDnd", boolean.class).invoke(ch, true);
             NotificationManager.class.getMethod("createNotificationChannel", k).invoke(nm(c), ch);
         } catch (Exception e) {
             Store.log(c, "Channel error: " + e);
         }
     }
 
+    private static boolean bypassesDnd(Context c, String id) {
+        try {
+            Object ch = NotificationManager.class.getMethod("getNotificationChannel", String.class).invoke(nm(c), id);
+            return ch != null && (Boolean) ch.getClass().getMethod("canBypassDnd").invoke(ch);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static boolean allowedInDnd(Context c) { return bypassesDnd(c, id(c, false)) && bypassesDnd(c, id(c, true)); }
+
     /** One line that explains why an alert could be silent. */
     static String soundState(Context c) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         int st = stream(c), mode = am.getRingerMode();
         return (Store.useAlarm(c) ? "alarm" : "notification") + " volume " + am.getStreamVolume(st) + "/" + am.getStreamMaxVolume(st)
-                + ", phone on " + (mode == AudioManager.RINGER_MODE_NORMAL ? "sound" : mode == AudioManager.RINGER_MODE_VIBRATE ? "VIBRATE" : "SILENT");
+                + ", phone on " + (mode == AudioManager.RINGER_MODE_NORMAL ? "sound" : mode == AudioManager.RINGER_MODE_VIBRATE ? "VIBRATE" : "SILENT")
+                + ", DND pass " + (allowedInDnd(c) ? "yes" : "NO");
     }
 
     private static Notification.Builder builder(Context c, String channel) throws Exception {
