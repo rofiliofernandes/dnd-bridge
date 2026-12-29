@@ -18,6 +18,8 @@ public class RulesTest {
         ok(Rules.isIncomingCall("call", 0, false, true, null), "old style incoming");
         ok(Rules.isIncomingCall("call", 0, false, false, "Incoming voice call"), "incoming by text");
         ok(!Rules.isIncomingCall("call", 0, false, false, "Calling"), "outgoing");
+        ok(Rules.match(Arrays.asList("Zoe \u2764"), "Zoe \u2764\uFE0F") != null, "emoji style ignored");
+        ok(Rules.display("\uD83D\uDC68\u200D\uD83D\uDC69").length() == 5, "joined emoji kept");
         ok(Rules.isGroup(false, "123@g.us") && !Rules.isGroup(false, "123@s.whatsapp.net"), "group id");
         Rules.Seen s = new Rules.Seen();
         ok(s.isNew("k", 10, 1, "a"), "first"); ok(!s.isNew("k", 10, 1, "a"), "repost");
