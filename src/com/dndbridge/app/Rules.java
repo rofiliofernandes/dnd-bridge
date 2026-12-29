@@ -13,7 +13,7 @@ final class Rules {
     /** Display form: drops invisible direction marks and WhatsApp's "(3 messages)" suffix. */
     static String display(CharSequence raw) {
         if (raw == null) return "";
-        String s = raw.toString().replaceAll("[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]", "");
+        String s = raw.toString().replaceAll("[\\u200B\\u200E\\u200F\\u202A-\\u202E\\u2060-\\u2069\\uFEFF]", "");
         s = s.replaceAll("[\\s\\u00A0]+", " ").trim();
         return s.replaceAll("\\s*\\(\\d+ (new )?messages?\\)$", "").trim();
     }
