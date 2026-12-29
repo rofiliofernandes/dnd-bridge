@@ -2,6 +2,8 @@ package com.dndbridge.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.File;
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,6 +33,12 @@ final class Store {
         Set<String> s = allowed(c);
         drop(s, name);
         save(c, s);
+        try {
+            history(c, false).removePerson(name);
+            history(c, true).removePerson(name);
+        } catch (IOException e) {
+            log(c, "History error: " + e);
+        }
     }
 
     static void rename(Context c, String from, String to) {
@@ -39,6 +47,56 @@ final class Store {
         drop(s, to);
         s.add(to);
         save(c, s);
+        try {
+            history(c, false).rename(from, to);
+            history(c, true).rename(from, to);
+        } catch (IOException e) {
+            log(c, "History error: " + e);
+        }
+    }
+
+    // History is off until you turn it on. Messages and calls are separate lists with separate switches.
+    private static History messages, calls;
+
+    static History history(Context c, boolean forCalls) {
+        if (messages == null) messages = new History(new File(c.getFilesDir(), "messages.tsv"));
+        if (calls == null) calls = new History(new File(c.getFilesDir(), "calls.tsv"));
+        return forCalls ? calls : messages;
+    }
+
+    private static String k(boolean forCalls) { return forCalls ? "keepCalls" : "keepMessages"; }
+
+    static boolean keeps(Context c, boolean forCalls) { return p(c).getBoolean(k(forCalls), false); }
+
+    static void setKeeps(Context c, boolean forCalls, boolean on) {
+        p(c).edit().putBoolean(k(forCalls), on).putLong(k(forCalls) + "Since", System.currentTimeMillis()).apply();
+    }
+
+    static void clearHistory(Context c, boolean forCalls) {
+        // WhatsApp repeats old messages in its notifications, so remember when you cleared them.
+        p(c).edit().putLong(k(forCalls) + "Since", System.currentTimeMillis()).apply();
+        try {
+            history(c, forCalls).clear();
+        } catch (IOException e) {
+            log(c, "History error: " + e);
+        }
+    }
+
+    static void record(Context c, boolean forCalls, long time, String who, String text) {
+        if (!keeps(c, forCalls) || time < p(c).getLong(k(forCalls) + "Since", 0)) return;
+        try {
+            history(c, forCalls).add(time, who, text);
+        } catch (IOException e) {
+            log(c, "History error: " + e);
+        }
+    }
+
+    static void updateCall(Context c, long time, String who, String text) {
+        try {
+            history(c, true).setText(time, who, text);
+        } catch (IOException e) {
+            log(c, "History error: " + e);
+        }
     }
 
     private static void drop(Set<String> s, String name) {
@@ -59,7 +117,7 @@ final class Store {
         if (p(c).contains("seen")) p(c).edit().remove("seen").remove("log").apply();
     }
 
-    /** Activity log. Results only: never message text, or names you have not added. */
+    /** Activity log. Results only: no message text, and no names you have not added. */
     static void log(Context c, String line) {
         String now = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
         String[] old = log(c).split("\n");
