@@ -98,7 +98,13 @@ public class HistoryActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        Store.onHistoryChange = new Runnable() { @Override public void run() { reload(); } };
         reload();
+    }
+
+    @Override protected void onPause() {
+        Store.onHistoryChange = null;
+        super.onPause();
     }
 
     private void askClear() {
