@@ -32,7 +32,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     private static final int GREEN = 0xFF5FD3A5, AMBER = 0xFFFFC46B, SOFT = 0xFFAEB8B5, CARD = 0xFF1C2122;
     private static final int PICK = 7;
     private final Handler handler = new Handler();
-    private LinearLayout setup, people, volume;
+    private LinearLayout setup, people, history, volume;
     private TextView status, log;
 
     @Override protected void onCreate(Bundle b) {
@@ -46,6 +46,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         root.addView(status);
 
         people = card(root, "Who can get through");
+        history = card(root, "History");
         setup = card(root, "Set up");
         volume = card(root, "Volume");
 
@@ -122,6 +123,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         });
         if (listener && !BridgeService.connected) BridgeService.reconnect(this);
         showPeople();
+        showHistory();
         showVolume();
         showLog();
     }
@@ -177,6 +179,64 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                 : "On for " + n + (n == 1 ? " person" : " people") + ", only while DND is on");
     }
 
+    private void askRemove(final String name) {
+        if (!Store.history(this, false).has(name) && !Store.history(this, true).has(name)) {
+            Store.remove(this, name);
+            showPeople();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Remove " + name + "?")
+                .setMessage("Their saved messages and calls in DND Bridge are deleted too.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        Store.remove(MainActivity.this, name);
+                        showPeople();
+                        showHistory();
+                    }
+                }).show();
+    }
+
+    private void showHistory() {
+        history.removeViews(1, history.getChildCount() - 1);
+        history.addView(text("Only for people on your list, with DND on or off. Saved only on this phone.", 14, SOFT, false));
+        historyRow(false, "Keep messages", "View messages");
+        historyRow(true, "Keep calls", "View calls");
+    }
+
+    private void historyRow(final boolean calls, String keep, String view) {
+        CheckBox box = new CheckBox(this);
+        box.setText(keep);
+        box.setTextSize(17);
+        box.setTextColor(Color.WHITE);
+        box.setMinHeight(dp(48));
+        box.setChecked(Store.keeps(this, calls));
+        box.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton v, boolean on) {
+                Store.setKeeps(MainActivity.this, calls, on);
+                if (!on && !Store.history(MainActivity.this, calls).all().isEmpty()) askDelete(calls);
+            }
+        });
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(link("View", view, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, HistoryActivity.class).putExtra(HistoryActivity.CALLS, calls));
+            }
+        }));
+        history.addView(row);
+    }
+
+    private void askDelete(final boolean calls) {
+        new AlertDialog.Builder(this).setTitle(calls ? "Call history is off" : "Message history is off")
+                .setMessage("Nothing new is saved. Delete what is already saved?")
+                .setNegativeButton("Keep it", null)
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { Store.clearHistory(MainActivity.this, calls); }
+                }).show();
+    }
+
     private void showPeople() {
         people.removeViews(1, people.getChildCount() - 1);
         people.addView(button("Add a contact", new View.OnClickListener() {
@@ -199,8 +259,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             }));
             row.addView(link("Remove", "Remove " + name, new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    Store.remove(MainActivity.this, name);
-                    showPeople();
+                    askRemove(name);
                 }
             }));
             people.addView(row);
