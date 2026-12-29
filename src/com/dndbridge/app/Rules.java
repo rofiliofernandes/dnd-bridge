@@ -18,8 +18,9 @@ final class Rules {
         return s.replaceAll("\\s*\\(\\d+ (new )?messages?\\)$", "").trim();
     }
 
+    /** Comparison form: ignores capitals and spaces, so "MOM" and "M O M" are the same person. */
     static String key(CharSequence raw) {
-        return Normalizer.normalize(display(raw), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(display(raw), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace(" ", "");
     }
 
     /** Returns the allowed name that exactly matches one of the candidates, or null. */
