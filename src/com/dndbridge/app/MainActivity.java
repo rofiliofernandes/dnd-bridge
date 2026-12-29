@@ -134,6 +134,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         step("Keep it running", false, "Battery: choose Unrestricted.", "Open app info", new View.OnClickListener() {
             @Override public void onClick(View v) { appInfo(); }
         });
+        if (listener && !BridgeService.connected) BridgeService.reconnect(this);
         showPeople();
         showVolume();
         showLog();
