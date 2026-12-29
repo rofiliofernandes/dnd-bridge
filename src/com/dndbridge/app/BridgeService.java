@@ -27,6 +27,7 @@ public class BridgeService extends NotificationListenerService {
     @Override public void onListenerConnected() {
         connected = true;
         stopRinging(); // a call may have ended while disconnected
+        Store.forgetOthers(this);
         Store.log(this, "Connected");
         Alerts.channels(this);
         try {
@@ -106,9 +107,8 @@ public class BridgeService extends NotificationListenerService {
         if (sameCall && System.currentTimeMillis() - ringingSince < 90000) return;
         String person = personName(x);
         String who = Rules.match(Store.allowed(this), person, title, text);
-        String shown = who != null ? who : Rules.display(person != null ? person : title);
         if (!mayAlert) return;
-        if (who == null) { Store.log(this, "Call, " + shown + ": not on your list"); return; }
+        if (who == null) { Store.log(this, "Call from someone not on your list"); return; }
         if (!dndOn()) { Store.log(this, "Call, " + who + ": DND off, left to WhatsApp"); return; }
         ringingKey = s.getKey();
         ringingSince = System.currentTimeMillis();
@@ -136,12 +136,11 @@ public class BridgeService extends NotificationListenerService {
             if (ownReply(msgs)) return;
         }
         String name = Rules.display(title);
-        Store.addSeen(this, name);
         boolean fresh = seen.isNew(s.getKey(), time, count, text == null ? "" : text.toString());
         if (!fresh || !mayAlert) return;
 
         String who = Rules.match(Store.allowed(this), name);
-        if (who == null) { Store.log(this, "Message, " + name + ": not on your list"); return; }
+        if (who == null) { Store.log(this, "Message from someone not on your list"); return; }
         if (!dndOn()) { Store.log(this, "Message, " + who + ": DND off, left to WhatsApp"); return; }
         if (Alerts.message(this, s.getKey(), who, text == null ? "New WhatsApp message" : text.toString(), n.contentIntent))
             Store.log(this, "Message, " + who + ": ALERT SENT, " + Alerts.soundState(this));
