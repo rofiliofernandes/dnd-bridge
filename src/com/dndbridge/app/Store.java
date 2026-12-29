@@ -23,10 +23,29 @@ final class Store {
 
     static void setAllowed(Context c, String name, boolean on) {
         Set<String> s = allowed(c);
-        String old = Rules.match(s, name);
-        if (old != null) s.remove(old);
+        drop(s, name);
         if (on) s.add(name);
         p(c).edit().putStringSet("allowed", s).apply();
+    }
+
+    private static void drop(Set<String> s, String name) {
+        for (String old; (old = Rules.match(s, name)) != null; ) s.remove(old);
+    }
+
+    static void remove(Context c, String name) {
+        Set<String> a = allowed(c), s = seen(c);
+        drop(a, name);
+        drop(s, name);
+        p(c).edit().putStringSet("allowed", a).putStringSet("seen", s).apply();
+    }
+
+    /** Keeps the tick as it was. */
+    static void rename(Context c, String from, String to) {
+        boolean on = Rules.match(allowed(c), from) != null || Rules.match(allowed(c), to) != null;
+        remove(c, from);
+        remove(c, to);
+        if (on) setAllowed(c, to, true);
+        addSeen(c, to);
     }
 
     static void addSeen(Context c, String name) {
