@@ -59,9 +59,16 @@ final class Store {
     private static History messages, calls;
 
     static History history(Context c, boolean forCalls) {
-        if (messages == null) messages = new History(new File(c.getFilesDir(), "messages.tsv"));
-        if (calls == null) calls = new History(new File(c.getFilesDir(), "calls.tsv"));
+        if (messages == null) messages = new History(file(c, "messages.tsv"));
+        if (calls == null) calls = new History(file(c, "calls.tsv"));
         return forCalls ? calls : messages;
+    }
+
+    /** This folder is left out of backups and of copies to a new phone. Version 1.6 used the ordinary one. */
+    private static File file(Context c, String name) {
+        File now = new File(c.getNoBackupFilesDir(), name), before = new File(c.getFilesDir(), name);
+        if (before.exists() && (now.exists() ? !before.delete() : !before.renameTo(now))) log(c, "Could not move history");
+        return now;
     }
 
     private static String k(boolean forCalls) { return forCalls ? "keepCalls" : "keepMessages"; }
