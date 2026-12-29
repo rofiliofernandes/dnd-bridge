@@ -19,6 +19,7 @@ public class BridgeService extends NotificationListenerService {
     // The current or just-ended call from someone on the list, to tell answered calls from missed ones.
     private String callWho, callKind;
     private long callTime, callGone;
+    private boolean starting;
     static boolean connected;
 
     /** Asks Android to reconnect the service, for example after an app update. */
@@ -39,6 +40,7 @@ public class BridgeService extends NotificationListenerService {
             StatusBarNotification[] all = getActiveNotifications();
             if (all == null) return;
             long now = System.currentTimeMillis();
+            starting = true;
             for (StatusBarNotification s : all) {
                 try { // one odd notification must not stop the rest
                     handle(s, now - s.getPostTime() < 15000);
@@ -48,6 +50,8 @@ public class BridgeService extends NotificationListenerService {
             }
         } catch (Exception e) {
             Store.log(this, "Start error: " + e);
+        } finally {
+            starting = false;
         }
     }
 
@@ -136,7 +140,10 @@ public class BridgeService extends NotificationListenerService {
         callWho = who;
         callTime = ringingSince;
         callKind = text != null && text.toString().toLowerCase(Locale.ROOT).contains("video") ? "Video call" : "Voice call";
-        Store.record(this, true, callTime, who, callKind + ", not answered");
+        // Reconnecting in the middle of a call shows the same call again: keep its entry.
+        long last = starting ? Store.history(this, true).newest(who) : 0;
+        if (last > callTime - 20000) callTime = last;
+        else Store.record(this, true, callTime, who, callKind + ", not answered");
         if (!dndOn()) { Store.log(this, "Call, " + who + ": DND off, left to WhatsApp"); return; }
         if (Alerts.call(this, who, "Incoming WhatsApp call", n.contentIntent != null ? n.contentIntent : n.fullScreenIntent, n.actions))
             Store.log(this, "Call, " + who + ": ALERT SENT, " + Alerts.soundState(this));
