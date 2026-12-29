@@ -24,6 +24,9 @@ public class HistoryActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        try { // Android 13+: keep messages out of the recent-apps preview.
+            Activity.class.getMethod("setRecentsScreenshotEnabled", boolean.class).invoke(this, false);
+        } catch (Exception ignored) { }
         calls = getIntent().getBooleanExtra(CALLS, false);
 
         LinearLayout root = new LinearLayout(this);
