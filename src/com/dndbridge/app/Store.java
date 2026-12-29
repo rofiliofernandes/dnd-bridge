@@ -36,6 +36,7 @@ final class Store {
         try {
             history(c, false).removePerson(name);
             history(c, true).removePerson(name);
+            changed();
         } catch (IOException e) {
             log(c, "History error: " + e);
         }
@@ -50,6 +51,7 @@ final class Store {
         try {
             history(c, false).rename(from, to);
             history(c, true).rename(from, to);
+            changed();
         } catch (IOException e) {
             log(c, "History error: " + e);
         }
@@ -71,6 +73,11 @@ final class Store {
         return now;
     }
 
+    /** The open history screen, if any, so it can redraw when something changes. */
+    static Runnable onHistoryChange;
+
+    private static void changed() { if (onHistoryChange != null) onHistoryChange.run(); }
+
     private static String k(boolean forCalls) { return forCalls ? "keepCalls" : "keepMessages"; }
 
     static boolean keeps(Context c, boolean forCalls) { return p(c).getBoolean(k(forCalls), false); }
@@ -84,6 +91,7 @@ final class Store {
         p(c).edit().putLong(k(forCalls) + "Since", System.currentTimeMillis()).apply();
         try {
             history(c, forCalls).clear();
+            changed();
         } catch (IOException e) {
             log(c, "History error: " + e);
         }
@@ -92,7 +100,7 @@ final class Store {
     static void record(Context c, boolean forCalls, long time, String who, String text) {
         if (!keeps(c, forCalls) || time < p(c).getLong(k(forCalls) + "Since", 0)) return;
         try {
-            history(c, forCalls).add(time, who, text);
+            if (history(c, forCalls).add(time, who, text)) changed();
         } catch (IOException e) {
             log(c, "History error: " + e);
         }
@@ -101,6 +109,7 @@ final class Store {
     static void updateCall(Context c, long time, String who, String text) {
         try {
             history(c, true).setText(time, who, text);
+            changed();
         } catch (IOException e) {
             log(c, "History error: " + e);
         }
