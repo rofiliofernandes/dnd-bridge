@@ -58,6 +58,12 @@ final class History {
         save();
     }
 
+    /** The time of this person's newest entry, or 0. */
+    long newest(String who) {
+        for (int i = list.size() - 1; i >= 0; i--) if (list.get(i).who.equals(who)) return list.get(i).time;
+        return 0;
+    }
+
     boolean has(String who) {
         for (Entry e : list) if (Rules.key(e.who).equals(Rules.key(who))) return true;
         return false;
