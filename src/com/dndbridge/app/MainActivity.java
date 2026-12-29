@@ -1,6 +1,8 @@
 package com.dndbridge.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -196,6 +198,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         List<String> all = Store.people(this);
         Set<String> allowed = Store.allowed(this);
         if (all.isEmpty()) people.addView(text("People appear here once they message you on WhatsApp.", 14, SOFT, false));
+        else people.addView(text("Someone you remove comes back unticked if they message you again.", 14, SOFT, false));
         for (final String name : all) {
             CheckBox c = new CheckBox(this);
             c.setText(name);
@@ -210,9 +213,51 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                     showStatus();
                 }
             });
-            people.addView(c);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(link("Edit", "Edit " + name, new View.OnClickListener() {
+                @Override public void onClick(View v) { edit(name); }
+            }));
+            row.addView(link("Remove", "Remove " + name, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    Store.remove(MainActivity.this, name);
+                    showPeople();
+                }
+            }));
+            people.addView(row);
         }
         showStatus();
+    }
+
+    private void edit(final String name) {
+        final EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setText(name);
+        field.setSelection(field.length());
+        LinearLayout box = column();
+        box.setPadding(dp(22), dp(8), dp(22), 0);
+        box.addView(field);
+        new AlertDialog.Builder(this).setTitle("Edit name").setView(box)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        String to = Rules.display(field.getText());
+                        if (to.isEmpty() || to.equals(name)) return;
+                        Store.rename(MainActivity.this, name, to);
+                        showPeople();
+                    }
+                }).show();
+    }
+
+    private TextView link(String s, String spoken, View.OnClickListener l) {
+        TextView t = text(s, 15, GREEN, true);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(48));
+        t.setPadding(dp(10), 0, dp(10), 0);
+        t.setContentDescription(spoken);
+        t.setOnClickListener(l);
+        return t;
     }
 
     private void showLog() {
