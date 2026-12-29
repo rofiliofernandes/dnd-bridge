@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -12,6 +13,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -25,16 +27,17 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.List;
-import java.util.Set;
 
 public class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final int GREEN = 0xFF5FD3A5, AMBER = 0xFFFFC46B, SOFT = 0xFFAEB8B5, CARD = 0xFF1C2122;
+    private static final int PICK = 7;
     private final Handler handler = new Handler();
     private LinearLayout setup, people, volume;
     private TextView status, log;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Store.forgetOthers(this);
         Alerts.channels(this);
         LinearLayout root = column();
         root.setPadding(dp(18), dp(20), dp(18), dp(40));
@@ -42,29 +45,11 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         status = text("", 16, AMBER, false);
         root.addView(status);
 
-        setup = card(root, "1. Set up");
-        people = card(root, "2. Who can get through");
-        LinearLayout add = card(root, "Someone missing?");
-        add.addView(text("Type the name exactly as WhatsApp shows it.", 14, SOFT, false));
-        final EditText input = new EditText(this);
-        input.setHint("Name in WhatsApp");
-        input.setSingleLine(true);
-        input.setTextColor(Color.WHITE);
-        input.setHintTextColor(0xFF7F8A87);
-        add.addView(input);
-        add.addView(button("Add this person", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String name = Rules.display(input.getText());
-                if (name.isEmpty()) return;
-                Store.setAllowed(MainActivity.this, name, true);
-                input.setText("");
-                refresh();
-            }
-        }));
+        people = card(root, "Who can get through");
+        setup = card(root, "Set up");
+        volume = card(root, "Volume");
 
-        volume = card(root, "3. Volume");
-
-        LinearLayout test = card(root, "4. Test");
+        LinearLayout test = card(root, "Test");
         test.addView(text("Turn DND on, tap a button, then lock the phone. It sounds after 5 seconds.", 14, SOFT, false));
         test.addView(button("Test a message", new View.OnClickListener() {
             @Override public void onClick(View v) { test(false); }
@@ -99,7 +84,6 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
         if ("log".equals(key)) showLog();
-        else if ("seen".equals(key)) showPeople();
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) { refresh(); }
@@ -189,35 +173,29 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         status.setTextColor(ok ? GREEN : AMBER);
         status.setText(!listenerOn() ? "Not ready: notification access is off"
                 : !notificationsOn() ? "Not ready: its own notifications are off"
-                : n == 0 ? "Not ready: choose at least one person"
+                : n == 0 ? "Not ready: add at least one person"
                 : "On for " + n + (n == 1 ? " person" : " people") + ", only while DND is on");
     }
 
     private void showPeople() {
         people.removeViews(1, people.getChildCount() - 1);
+        people.addView(button("Add a contact", new View.OnClickListener() {
+            @Override public void onClick(View v) { pickContact(); }
+        }));
+        TextView type = link("Type a name instead", "Type a name instead", new View.OnClickListener() {
+            @Override public void onClick(View v) { nameDialog(null); }
+        });
+        people.addView(type, new LinearLayout.LayoutParams(-1, -2));
         List<String> all = Store.people(this);
-        Set<String> allowed = Store.allowed(this);
-        if (all.isEmpty()) people.addView(text("People appear here once they message you on WhatsApp.", 14, SOFT, false));
-        else people.addView(text("Someone you remove comes back unticked if they message you again.", 14, SOFT, false));
+        if (all.isEmpty()) people.addView(text("Nobody yet.", 15, SOFT, false));
         for (final String name : all) {
-            CheckBox c = new CheckBox(this);
-            c.setText(name);
-            c.setTextSize(17);
-            c.setTextColor(Color.WHITE);
-            c.setMinHeight(dp(48));
-            c.setChecked(allowed.contains(name));
-            c.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-                @Override public void onCheckedChanged(CompoundButton v, boolean on) {
-                    Store.setAllowed(MainActivity.this, name, on);
-                    Store.addSeen(MainActivity.this, name);
-                    showStatus();
-                }
-            });
+            TextView who = text(name, 17, Color.WHITE, false);
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            row.setMinimumHeight(dp(52));
+            row.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
             row.addView(link("Edit", "Edit " + name, new View.OnClickListener() {
-                @Override public void onClick(View v) { edit(name); }
+                @Override public void onClick(View v) { nameDialog(name); }
             }));
             row.addView(link("Remove", "Remove " + name, new View.OnClickListener() {
                 @Override public void onClick(View v) {
@@ -230,21 +208,54 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         showStatus();
     }
 
-    private void edit(final String name) {
+    /** Opens the phone's own contact list. The app gets only the contact you tap, so it needs no contacts permission. */
+    private void pickContact() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI), PICK);
+        } catch (Exception e) {
+            nameDialog(null);
+        }
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
+        String name = "";
+        try {
+            Cursor c = getContentResolver().query(data.getData(), new String[]{ContactsContract.Contacts.DISPLAY_NAME}, null, null, null);
+            if (c != null) {
+                if (c.moveToFirst()) name = Rules.display(c.getString(0));
+                c.close();
+            }
+        } catch (Exception ignored) { }
+        if (name.isEmpty()) {
+            Toast.makeText(this, "Could not read that contact. Type the name instead.", Toast.LENGTH_LONG).show();
+            nameDialog(null);
+            return;
+        }
+        Store.add(this, name);
+        showPeople();
+        Toast.makeText(this, name + " can get through", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Edits a name, or adds one when old is null. */
+    private void nameDialog(final String old) {
         final EditText field = new EditText(this);
         field.setSingleLine(true);
-        field.setText(name);
+        field.setHint("Name as WhatsApp shows it");
+        if (old != null) field.setText(old);
         field.setSelection(field.length());
         LinearLayout box = column();
         box.setPadding(dp(22), dp(8), dp(22), 0);
         box.addView(field);
-        new AlertDialog.Builder(this).setTitle("Edit name").setView(box)
+        new AlertDialog.Builder(this).setTitle(old == null ? "Add a name" : "Edit name").setView(box)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         String to = Rules.display(field.getText());
-                        if (to.isEmpty() || to.equals(name)) return;
-                        Store.rename(MainActivity.this, name, to);
+                        if (to.isEmpty() || to.equals(old)) return;
+                        if (old == null) Store.add(MainActivity.this, to);
+                        else Store.rename(MainActivity.this, old, to);
                         showPeople();
                     }
                 }).show();
