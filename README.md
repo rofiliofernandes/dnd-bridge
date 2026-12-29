@@ -14,7 +14,8 @@ Samsung's Do Not Disturb can allow a whole app, but not single WhatsApp chats. D
 
 ## Good to know
 
-- It has no internet permission. Message text is never saved.
+- It has no internet permission.
+- History is optional and off by default. Messages and calls have separate switches and lists, only for people you add, and stay on the phone.
 - Notification access covers all apps, but the code ignores everything except WhatsApp.
 - It only lists people you add. Picking a contact needs no contacts permission.
 - Group messages do not get through.
