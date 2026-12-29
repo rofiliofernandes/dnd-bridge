@@ -70,9 +70,10 @@ final class Alerts {
     /** One line that explains why an alert could be silent. */
     static String soundState(Context c) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-        int st = stream(c), mode = am.getRingerMode();
-        return (Store.useAlarm(c) ? "alarm" : "notification") + " volume " + am.getStreamVolume(st) + "/" + am.getStreamMaxVolume(st)
-                + ", phone on " + (mode == AudioManager.RINGER_MODE_NORMAL ? "sound" : mode == AudioManager.RINGER_MODE_VIBRATE ? "VIBRATE" : "SILENT")
+        int st = stream(c), vol = am.getStreamVolume(st);
+        // The phone's sound mode is not shown: while DND is on, Android always reports it as silent.
+        return (Store.useAlarm(c) ? "alarm" : "notification") + " volume " + vol + "/" + am.getStreamMaxVolume(st)
+                + (vol == 0 ? " (NO SOUND: raise it, or switch the phone from silent or vibrate to Sound)" : "")
                 + ", DND pass " + (allowedInDnd(c) ? "yes" : "NO");
     }
 
