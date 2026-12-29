@@ -5,6 +5,7 @@ public class RulesTest {
     static int n;
     static void ok(boolean b, String m) { n++; if (!b) throw new AssertionError(m); }
     public static void main(String[] a) {
+        ok(Rules.match(Arrays.asList("MOM"), "M O M") != null, "spaces ignored");
         List<String> al = Arrays.asList("Test Person", "+44 7000 000000");
         ok("Test Person".equals(Rules.match(al, "\u200Etest  person (3 messages)")), "suffix/case");
         ok(Rules.match(al, "Test") == null, "partial must not match");
