@@ -20,7 +20,10 @@ final class Rules {
 
     /** Comparison form: ignores capitals and spaces, so "MOM" and "M O M" are the same person. */
     static String key(CharSequence raw) {
-        return Normalizer.normalize(display(raw), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace(" ", "");
+        // Joiners and emoji style marks must stay in the displayed name, but may differ between apps.
+        String s = Normalizer.normalize(display(raw), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
+                .replaceAll("[ \\u200C\\u200D\\uFE0E\\uFE0F]", "");
+        return s;
     }
 
     /** Returns the allowed name that exactly matches one of the candidates, or null. */
