@@ -14,6 +14,7 @@ import android.widget.BaseAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Shows the saved messages or the saved calls, newest first. */
@@ -21,6 +22,8 @@ public class HistoryActivity extends Activity {
     static final String CALLS = "calls";
     private boolean calls;
     private BaseAdapter adapter;
+    // A copy, because a new message can change the saved list while this screen is drawing.
+    private final List<History.Entry> shown = new ArrayList<History.Entry>();
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -52,9 +55,8 @@ public class HistoryActivity extends Activity {
         ListView list = new ListView(this);
         list.setDividerHeight(0);
         adapter = new BaseAdapter() {
-            private List<History.Entry> all() { return Store.history(HistoryActivity.this, calls).all(); }
-            @Override public int getCount() { return all().size(); }
-            @Override public Object getItem(int i) { return all().get(getCount() - 1 - i); }
+            @Override public int getCount() { return shown.size(); }
+            @Override public Object getItem(int i) { return shown.get(shown.size() - 1 - i); }
             @Override public long getItemId(int i) { return i; }
             @Override public boolean areAllItemsEnabled() { return false; }
             @Override public boolean isEnabled(int i) { return false; }
@@ -88,9 +90,15 @@ public class HistoryActivity extends Activity {
         setContentView(root);
     }
 
+    private void reload() {
+        shown.clear();
+        shown.addAll(Store.history(this, calls).all());
+        adapter.notifyDataSetChanged();
+    }
+
     @Override protected void onResume() {
         super.onResume();
-        adapter.notifyDataSetChanged();
+        reload();
     }
 
     private void askClear() {
@@ -101,7 +109,7 @@ public class HistoryActivity extends Activity {
                 .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         Store.clearHistory(HistoryActivity.this, calls);
-                        adapter.notifyDataSetChanged();
+                        reload();
                     }
                 }).show();
     }
