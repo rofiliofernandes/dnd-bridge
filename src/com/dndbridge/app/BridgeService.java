@@ -39,7 +39,13 @@ public class BridgeService extends NotificationListenerService {
             StatusBarNotification[] all = getActiveNotifications();
             if (all == null) return;
             long now = System.currentTimeMillis();
-            for (StatusBarNotification s : all) handle(s, now - s.getPostTime() < 15000);
+            for (StatusBarNotification s : all) {
+                try { // one odd notification must not stop the rest
+                    handle(s, now - s.getPostTime() < 15000);
+                } catch (Exception e) {
+                    Store.log(this, "Start error: " + e);
+                }
+            }
         } catch (Exception e) {
             Store.log(this, "Start error: " + e);
         }
