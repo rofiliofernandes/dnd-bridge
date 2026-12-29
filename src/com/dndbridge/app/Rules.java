@@ -23,7 +23,8 @@ final class Rules {
         // Joiners and emoji style marks must stay in the displayed name, but may differ between apps.
         String s = Normalizer.normalize(display(raw), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
                 .replaceAll("[ \\u200C\\u200D\\uFE0E\\uFE0F]", "");
-        return s;
+        // Phone numbers: +1 555-123-4567 and +15551234567 are the same.
+        return s.matches("\\+?[\\d().\\u2010-\\u2015-]{7,}") ? s.replaceAll("[^+\\d]", "") : s;
     }
 
     /** Returns the allowed name that exactly matches one of the candidates, or null. */
